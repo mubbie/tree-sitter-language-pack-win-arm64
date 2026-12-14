@@ -160,9 +160,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The abi3 wheel supports 3.10+, but 3.11 is the oldest CPython
+          # with official Windows ARM64 builds.
           - os: windows-11-arm
             platform: windows-aarch64
-            python-version: "3.10"
+            python-version: "3.11"
           - os: windows-11-arm
             platform: windows-aarch64
             python-version: "3.14"
