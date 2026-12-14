@@ -60,13 +60,13 @@ jobs:
         uses: actions/checkout@v6.0.2
 
       - name: Setup Node
-        uses: actions/setup-node@v6.3.0
+        uses: actions/setup-node@v6.4.0
 
       - name: Install tree-sitter CLI
         run: npm install -g tree-sitter-cli
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v7.5.0
+        uses: astral-sh/setup-uv@v8.1.0
         with:
           enable-cache: true
 
@@ -76,10 +76,10 @@ jobs:
           python-version: "3.14"
 
       - name: Install dependencies
-        run: uv sync --no-install-project
+        run: uv sync --frozen --no-install-project --no-install-package uv-bump
 
       - name: Cache parsers
-        uses: actions/cache@v5.0.3
+        uses: actions/cache@v5.0.5
         with:
           path: parsers
           key: parsers-${{ hashFiles('sources/language_definitions.json') }}
@@ -92,7 +92,7 @@ jobs:
           uv run --no-sync scripts/clone_vendors.py
 
       - name: Upload parsers
-        uses: actions/upload-artifact@v7.0.0
+        uses: actions/upload-artifact@v7.0.1
         with:
           name: language-parsers
           path: parsers
@@ -120,7 +120,7 @@ jobs:
           path: parsers
 
       - name: Setup Rust
-        uses: kreuzberg-dev/actions/setup-rust@v1.0.0 # v1.0.0
+        uses: kreuzberg-dev/actions/setup-rust@v1.2.1
         with:
           components: ""
           use-sccache: "false"
@@ -144,7 +144,7 @@ jobs:
           TSLP_LINK_MODE: static
 
       - name: Upload wheel
-        uses: actions/upload-artifact@v7.0.0
+        uses: actions/upload-artifact@v7.0.1
         with:
           name: wheel-${{ matrix.platform }}
           path: dist/*.whl
@@ -160,9 +160,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # The abi3 wheel supports 3.10+, but 3.11 is the oldest CPython
+          # with official Windows ARM64 builds.
           - os: windows-11-arm
             platform: windows-aarch64
-            python-version: "3.10"
+            python-version: "3.11"
           - os: windows-11-arm
             platform: windows-aarch64
             python-version: "3.14"
@@ -176,14 +178,14 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Setup Rust
-        uses: kreuzberg-dev/actions/setup-rust@v1.0.0 # v1.0.0
+        uses: kreuzberg-dev/actions/setup-rust@v1.2.1
         with:
           components: ""
           use-sccache: "false"
           install-llvm-cov: "false"
 
       - name: Cache pip
-        uses: actions/cache@v5.0.3
+        uses: actions/cache@v5.0.5
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ matrix.python-version }}-${{ hashFiles('**/requirements*.txt') }}
@@ -197,9 +199,11 @@ jobs:
           path: dist
 
       - name: Install wheel
+        shell: pwsh
         run: |
-          wheel_file=$(find dist -name '*.whl' -print -quit)
-          pip install "$wheel_file" tree-sitter pytest
+          $wheels = @(Get-ChildItem -Path dist -Filter '*.whl' -File)
+          if ($wheels.Count -ne 1) { throw "Expected exactly one wheel in dist" }
+          python -m pip install ($wheels[0].FullName) tree-sitter pytest
 
       - name: Generate E2E tests
         run: cargo run -p e2e-generator -- generate --lang python
@@ -208,7 +212,8 @@ jobs:
           TSLP_LANGUAGES: "python,rust,javascript,typescript,go,html,css,json"
 
       - name: Run E2E tests
-        run: cd e2e/python && pip install -e . && pytest tests/ -v
+        working-directory: e2e/python
+        run: python -m pytest tests/ -v
         env:
           PROJECT_ROOT: ${{ github.workspace }}
           TSLP_LANGUAGES: "python,rust,javascript,typescript,go,html,css,json"
